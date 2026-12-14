@@ -90,7 +90,7 @@ async function validateScoreSubmission(body) {
   const { rules, content } = await loadModules();
   if (!body || typeof body !== 'object') return { ok: false, error: 'bad submission' };
   if (body.ruleset !== rules.RULESET) return { ok: false, error: 'stale ruleset' };
-  if (body.contentVersion !== content.CONTENT_VERSION) return { ok: false, error: 'stale content version' };
+  if (body.contentVersion !== content.CONTENT_VERSION && body.contentVersion !== content.LEGACY_CONTENT_VERSION) return { ok: false, error: 'stale content version' };
   if (typeof body.seed !== 'string' || body.seed.length > 64) return { ok: false, error: 'bad seed' };
   if (!Array.isArray(body.commands) || body.commands.length > 2000) return { ok: false, error: 'bad command log' };
   if (!Number.isFinite(body.durationMs) || body.durationMs < 0 || body.durationMs > 3600000) {
@@ -99,7 +99,7 @@ async function validateScoreSubmission(body) {
   if (!Number.isInteger(body.score) || body.score < -100000 || body.score > 1000000) {
     return { ok: false, error: 'implausible score' };
   }
-  const descriptor = content.descriptorFromSeed(body.seed);
+  const descriptor = content.descriptorFromSeed(body.seed, body.contentVersion);
   if (!descriptor) return { ok: false, error: 'unknown seed' };
   const result = rules.replay(descriptor, body.commands);
   if (!result.ok) return { ok: false, error: `replay failed at command ${result.failedIndex}: ${result.reason}` };

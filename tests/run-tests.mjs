@@ -26,7 +26,7 @@ function selectWord(state, word) {
   const cmds = [];
   const used = new Set();
   for (const ch of word) {
-    const idx = state.letters.findIndex((l, i) => l === ch && !used.has(i));
+    const idx = state.letters.findIndex((l, i) => l === ch && !used.has(i) && !rules.isFaceDown(state, i));
     assert.notEqual(idx, -1, `letter ${ch} unavailable for ${word}`);
     used.add(idx);
     cmds.push({ type: 'select', index: idx });
@@ -279,12 +279,75 @@ await test('content: validator passes all authored stages and sample dailies', (
   const r = content.validateContent();
   assert.ok(r.ok, r.errors.join('\n'));
   assert.ok(content.JOURNEY.length >= 40, 'need >= 40 journey stages');
-  assert.equal(content.THEMES.length, 5);
+  assert.equal(content.THEMES.length, 6);
   // Full daily sweep for a month.
   for (let day = 1; day <= 28; day++) {
     const d = content.deriveDaily(`2026-06-${String(day).padStart(2, '0')}`);
     for (const t of d.targets) assert.ok(content.canForm(d.letters, t), `${d.id}: ${t}`);
   }
+});
+
+await test('content: the six chapters, recipe book and extended larder are playable', () => {
+  const chapters = content.CHAPTERS;
+  assert.equal(new Set(chapters.map((chapter) => chapter.theme)).size, chapters.length);
+  assert.equal(chapters[0].start, 0);
+  assert.equal(chapters.at(-1).end, content.JOURNEY.length);
+  assert.ok(content.JOURNEY.length - 42 >= 100);
+  assert.ok(content.descriptorFromSeed('journey:42', content.LEGACY_CONTENT_VERSION));
+  assert.equal(content.descriptorFromSeed('journey:43', content.LEGACY_CONTENT_VERSION), null);
+  assert.equal(content.descriptorFromSeed('journey:es:1', content.LEGACY_CONTENT_VERSION), null);
+  const book = chapters.find((chapter) => chapter.id === 'book');
+  const stages = content.JOURNEY.slice(book.start, book.end);
+  assert.deepEqual(content.chapterProgress('book', [stages[0].id]), {
+    complete: false, picture: [true, false, false, false, false], line: ['gather', null, null, null, null],
+  });
+  assert.deepEqual(content.chapterProgress('book', stages.map((stage) => stage.id)).line, stages.flatMap((stage) => stage.targets));
+  const experts = chapters.find((chapter) => chapter.id === 'experts');
+  assert.equal(content.journeyPrerequisite('en', experts.start), stages.at(-1).id);
+  const larder = chapters.find((chapter) => chapter.id === 'larder');
+  const extension = content.JOURNEY.slice(larder.start, larder.end);
+  for (const [i, stage] of extension.entries()) {
+    if (i) assert.ok(stage.letters.length >= extension[i - 1].letters.length);
+    assert.equal(rules.replay(stage, solveCommands(stage)).state.terminalReason, 'completed', stage.id);
+  }
+});
+
+await test('rules: expert biscuits flip only after a target, and shuffle, save, undo and replay agree', () => {
+  for (const descriptor of content.JOURNEY.filter((stage) => stage.hidden)) {
+    const state = rules.createState(descriptor);
+    const [hidden] = descriptor.hidden;
+    assert.equal(rules.isFaceDown(state, hidden), true);
+    assert.equal(rules.applyCommand(state, { type: 'select', index: hidden }).reason, 'face-down');
+    assert.equal(rules.isLegal(state, { type: 'select', index: hidden }), false);
+    const cmds = [{ type: 'shuffle' }, { type: 'hint' }];
+    for (const cmd of cmds) assert.ok(rules.applyCommand(state, cmd).ok);
+    assert.equal(state.letters[hidden], descriptor.letters[hidden]);
+    assert.ok(state.hintReveals[descriptor.targets[0]].length);
+    for (const cmd of selectWord(state, descriptor.targets[0])) {
+      cmds.push(cmd);
+      assert.ok(rules.applyCommand(state, cmd).ok, descriptor.id);
+    }
+    assert.equal(rules.isFaceDown(state, hidden), false);
+    assert.equal(rules.isFaceDown(rules.fromJSON(rules.toJSON(state)), hidden), false);
+    assert.equal(rules.hashState(rules.replay(descriptor, cmds).state), rules.hashState(state));
+    assert.ok(rules.applyCommand(state, { type: 'undo' }).ok);
+    assert.equal(rules.isFaceDown(state, hidden), true);
+    assert.equal(rules.replay(descriptor, solveCommands(descriptor)).state.terminalReason, 'completed');
+  }
+});
+
+await test('content: each biscuit language has independent playable stages, including accented words', () => {
+  const starts = new Set();
+  for (const language of content.BISCUIT_LANGUAGES) {
+    const journey = content.JOURNEYS[language];
+    starts.add(journey[0].id);
+    for (const descriptor of journey) {
+      assert.equal(content.descriptorFromSeed(descriptor.seed), descriptor);
+      assert.equal(rules.replay(descriptor, solveCommands(descriptor)).state.terminalReason, 'completed', descriptor.id);
+    }
+    if (language !== 'en') assert.ok(journey.some((stage) => stage.targets.some((word) => /[^a-z]/.test(word))));
+  }
+  assert.equal(starts.size, 5);
 });
 
 await test('session: duplicate command ids rejected idempotently', () => {

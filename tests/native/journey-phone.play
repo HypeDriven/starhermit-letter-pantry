@@ -1,0 +1,48 @@
+# viewport 390x844
+# Enter Journey by name, see the active board immediately, and tap both an invalid word and all three targets.
+until 300 =Play
+touch =Play
+until 90 Choose a mode
+touch =Journey
+until 90 stages complete
+touch Stage 1: tea
+until 80 Find all 3 target words (0 found).
+frames 12
+expect Tray letters: E A T.
+touch =Letter A
+until 60 Selected: A.
+touch =Letter E
+until 60 Selected: AE.
+touch =Letter T
+until 60 Selected: AET.
+touch =Submit
+until 60 Not a valid word.
+expect Moves: 1
+expect Find all 3 target words (0 found).
+touch =Letter A
+until 60 Selected: A.
+touch =Letter T
+until 60 Selected: AT.
+touch =Letter E
+until 60 Selected: ATE.
+touch =Submit
+until 60 Found: ate
+expect Target word found.
+expect Find all 3 target words (1 found).
+touch =Letter E
+until 60 Selected: E.
+touch =Letter A
+until 60 Selected: EA.
+touch =Letter T
+until 60 Selected: EAT.
+touch =Submit
+until 60 Found: eat
+touch =Letter T
+until 60 Selected: T.
+touch =Letter E
+until 60 Selected: TE.
+touch =Letter A
+until 60 Selected: TEA.
+touch =Submit
+until 160 Pantry stocked
+expect Journey progress: 1/185

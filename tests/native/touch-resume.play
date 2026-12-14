@@ -1,0 +1,34 @@
+# Real touch events through Journey stage 1, including a saved partial word.
+until 300 =Play
+touch =Play
+until 90 Choose a mode
+touch =Journey
+until 90 stages complete
+touch Stage 1: tea
+until 400 Find all 3 target words
+frames 20
+touch =Letter A
+touch =Letter T
+touch =Letter E
+touch =Submit
+until 90 Found: ate
+touch =Letter E
+touch =Letter A
+until 90 Selected: EA.
+save letter-pantry-touch-selection
+touch Pause (
+until 90 =Resume
+touch =Leave round
+until 90 Resume saved round
+touch =Resume saved round
+until 90 Selected: EA.
+expect Found: ate
+touch =Letter T
+touch =Submit
+until 90 Found: eat
+touch =Letter T
+touch =Letter E
+touch =Letter A
+touch =Submit
+until 200 Pantry stocked
+save letter-pantry-touch-results

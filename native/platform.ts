@@ -1,6 +1,6 @@
 // The game's data and the StarHermit platform, on the runtime's modules:
 // - progress (progress.js: completed Journey stages, finished lessons, the
-//   stats counters, achievements and the best Daily per date) is the game's
+//   stats counters, achievements and personal bests) is the game's
 //   save (starhermit:storage `saves`) on the device and in the player's cloud
 //   slot; two devices' copies merge on a conflict (progress.js merge: the
 //   browser build's saveconflict merge). The slot the browser build wrote
@@ -33,7 +33,10 @@ export interface Progress {
   tutorial: { completedLessons: string[] };
   stats: { targetWordsFound: number; roundsCompleted: number; completionStreak: number };
   achievements: { unlocked: string[] };
-  boards: { daily: Record<string, { score: number; durationMs: number; date: string }> };
+  boards: {
+    daily: Record<string, { score: number; durationMs: number; date: string }>;
+    challenges: Partial<Record<string, number>>;
+  };
 }
 export interface Settings { cvdPalette: boolean; leftHanded: boolean; hapticsOff: boolean; tutorialReplay: boolean }
 type Key = keyof Settings;
@@ -107,6 +110,14 @@ export function syncState(): "local" | "syncing" | "saving" | "synced" | "offlin
 export function flush(): void { void saves.flush().catch(() => undefined); }
 
 // --- the game's options ---------------------------------------------------------------
+export function biscuitLanguage(): string {
+  const language = store.get("biscuitLanguage");
+  return typeof language === "string" ? language : "en";
+}
+export function setBiscuitLanguage(language: string): void {
+  store.set("biscuitLanguage", language);
+}
+
 export const settings: Settings = { ...Prog.DEFAULT_SETTINGS };
 const KEYS = Prog.SETTING_KEYS;
 const settingsListeners = new Set<() => void>();

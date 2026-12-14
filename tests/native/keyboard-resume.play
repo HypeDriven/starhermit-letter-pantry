@@ -4,7 +4,7 @@ frames 20
 click =Play
 until 60 Choose a mode
 frames 10
-click =Start #1
+click =Journey
 until 60 stages complete
 frames 10
 click Stage 1: tea

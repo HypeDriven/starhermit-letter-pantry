@@ -2,9 +2,11 @@
 // tutorial lessons, journey stages, daily generator, practice, challenges, themes.
 
 import { WORDS, WORD_SET } from './words.js';
+import { LARDER_BASES, RECIPE_LINE, EXPERT_TRAYS, WORD_PACKS } from './pantry-content.js';
 import { fnv1a, mulberry32 } from './rules.js';
 
-export const CONTENT_VERSION = 'content/1';
+export const CONTENT_VERSION = 'content/2';
+export const LEGACY_CONTENT_VERSION = 'content/1';
 
 export { WORDS, WORD_SET };
 
@@ -27,18 +29,44 @@ export function canForm(letters, word) {
 }
 
 export function formableWords(letters, minLen = 3) {
-  return WORDS.filter((w) => w.length >= minLen && w.length <= letters.length && canForm(letters, w));
+  return formables(letters, WORDS, minLen);
+}
+
+// A cheap distinct-letter mask rejects most words before the more expensive
+// duplicate-letter check. Accented packs take the same exact count check.
+function letterMask(word) {
+  let mask = 0;
+  for (let i = 0; i < word.length; i++) mask |= 1 << (word.charCodeAt(i) - 97);
+  return mask;
+}
+const wordMasks = new Map();
+function formables(letters, dictionary, minLen = 3) {
+  const mask = letterMask(letters.toLowerCase());
+  return dictionary.filter((word) => {
+    if (word.length < minLen || word.length > letters.length) return false;
+    let wordMask = wordMasks.get(word);
+    if (wordMask === undefined) {
+      wordMask = letterMask(word);
+      wordMasks.set(word, wordMask);
+    }
+    return (mask & wordMask) === wordMask && canForm(letters, word);
+  });
 }
 
 // ---------------------------------------------------------------------------
 // Themes — five pantry variants (colors/materials only).
 
-export const THEMES = [
+const ORIGINAL_THEMES = [
   { id: 'classic', name: 'Classic Pantry', bg: 0x2a1d12, shelf: 0x6b4a2c, tray: 0x8a5f36, biscuit: 0xd9a860, letter: '#4a2c12', accent: 0xffc978, key: 0xffe2b0 },
   { id: 'midnight', name: 'Midnight Shelf', bg: 0x101820, shelf: 0x2c3a4a, tray: 0x3d5468, biscuit: 0xb8c4d0, letter: '#1c2a38', accent: 0x7fd4ff, key: 0xbfe6ff },
   { id: 'orchard', name: 'Orchard Pantry', bg: 0x1c2414, shelf: 0x4a5a2c, tray: 0x647436, biscuit: 0xd8c47a, letter: '#37401c', accent: 0xc4e37f, key: 0xe8ffb0 },
   { id: 'berry', name: 'Berry Cellar', bg: 0x241420, shelf: 0x5a2c44, tray: 0x743a58, biscuit: 0xe0b8c8, letter: '#3c1c2c', accent: 0xff9fc8, key: 0xffd0e2 },
   { id: 'frost', name: 'Frost Larder', bg: 0x182022, shelf: 0x3c5258, tray: 0x4e6a70, biscuit: 0xd0dcd8, letter: '#22383c', accent: 0x9fe8e0, key: 0xd0fff8 },
+];
+
+export const THEMES = [
+  ...ORIGINAL_THEMES,
+  { id: 'tasting', name: 'Tasting Room', bg: 0x1c1a2d, shelf: 0x5d465c, tray: 0x744c63, biscuit: 0xe6bd91, letter: '#452d3c', accent: 0xffb6a3, key: 0xf5d6e8 },
 ];
 
 export function themeById(id) {
@@ -123,17 +151,18 @@ const TIER_PARAMS = {
   easy: { targets: 4, minLen: 3, moveLimit: null, undo: true, shuffle: true, hints: 3, parTime: 180000 },
   medium: { targets: 6, minLen: 4, moveLimit: null, undo: true, shuffle: true, hints: 2, parTime: 240000 },
   hard: { targets: 8, minLen: 4, moveLimit: 14, undo: false, shuffle: true, hints: 1, parTime: 300000 },
+  expert: { targets: 8, minLen: 4, moveLimit: null, undo: true, shuffle: true, hints: 4, parTime: 420000 },
 };
 
-function pickTargets(base, tier, seed) {
+function pickTargets(base, tier, seed, dictionary = WORDS) {
   const p = TIER_PARAMS[tier];
-  const all = formableWords(base, 3);
+  const all = formables(base, dictionary);
   const primary = all.filter((w) => w.length >= p.minLen);
   const rng = mulberry32(fnv1a('stage:' + seed + ':' + base));
   // Always include the base word itself when it is a real word.
   const pool = primary.slice();
   const chosen = [];
-  if (WORD_SET.has(base) && base.length >= p.minLen) {
+  if (primary.includes(base)) {
     chosen.push(base);
     pool.splice(pool.indexOf(base), 1);
   }
@@ -179,15 +208,113 @@ export function buildDescriptor(opts) {
       timeTargetMs: opts.timeTargetMs || null,
     },
     par: { timeMs: p.parTime, moves: targets.length + 6 },
-    theme: opts.theme || THEMES[fnv1a(id) % THEMES.length].id,
+    theme: opts.theme || ORIGINAL_THEMES[fnv1a(id) % ORIGINAL_THEMES.length].id,
   };
 }
 
-export const JOURNEY = JOURNEY_TABLE.map(([base, tier], i) => {
-  const d = buildDescriptor({ id: `journey-${String(i + 1).padStart(2, '0')}`, seed: `journey:${i + 1}`, base, tier });
+const signature = (word) => word.split('').sort().join('');
+const baseKeys = new Set(JOURNEY_TABLE.map(([base]) => signature(base)));
+const extension = LARDER_BASES.filter((word) => {
+  const key = signature(word);
+  if (baseKeys.has(key)) return false;
+  baseKeys.add(key);
+  return true;
+}).sort((a, b) => a.length - b.length);
+
+const bookEnd = 42 + RECIPE_LINE.length;
+const larderEnd = bookEnd + extension.length;
+export const CHAPTERS = [
+  { id: 'bakery', theme: 'classic', name: 'Bakery Counter', start: 0, end: 8 },
+  { id: 'tea', theme: 'orchard', name: 'Tea Shelf', start: 8, end: 24 },
+  { id: 'night', theme: 'midnight', name: 'Night Pantry', start: 24, end: 42 },
+  { id: 'book', theme: 'berry', name: 'Recipe Book', start: 42, end: bookEnd },
+  { id: 'larder', theme: 'frost', name: 'Larder', start: bookEnd, end: larderEnd },
+  { id: 'experts', theme: 'tasting', name: 'Tasting Room', start: larderEnd, end: larderEnd + EXPERT_TRAYS.length },
+];
+
+export function chapterFor(index) {
+  return CHAPTERS.find((chapter) => chapter.start <= index && index < chapter.end) || null;
+}
+
+function fixedDescriptor(options, targets, dictionary, knownBonus) {
+  const p = TIER_PARAMS[options.tier];
+  return {
+    ...options,
+    letters: shuffledLetters(options.base, options.seed),
+    targets,
+    bonus: knownBonus ?? formables(options.base, dictionary).filter((word) => !targets.includes(word)),
+    mechanics: { moveLimit: null, undo: true, shuffle: true, hints: p.hints },
+    par: { timeMs: p.parTime, moves: targets.length + 6 },
+  };
+}
+
+// Mark only letters that the player does not need for the opening target.
+function hideBiscuits(d, openingWord, count) {
+  const needed = letterCounts(openingWord);
+  const hidden = [];
+  for (let i = 0; i < d.letters.length && hidden.length < count; i++) {
+    const letter = d.letters[i];
+    if (needed[letter]) needed[letter]--;
+    else hidden.push(i);
+  }
+  d.hidden = hidden;
+}
+
+const catalogue = [
+  ...JOURNEY_TABLE.map(([base, tier]) => ({ base, tier })),
+  ...RECIPE_LINE.map((word) => ({ base: word, tier: 'easy', targets: [word], recipeWord: word })),
+  ...extension.map((base) => ({ base, tier: base.length <= 4 ? 'easy' : base.length <= 6 ? 'medium' : 'hard' })),
+  ...EXPERT_TRAYS.map(([base, targets, [opener]]) => ({ base, tier: 'expert', targets, opener })),
+];
+
+const specialBookWords = RECIPE_LINE;
+const expertWords = EXPERT_TRAYS.flatMap(([, targets]) => targets);
+const extendedDictionary = [...new Set([...WORDS, ...specialBookWords, ...expertWords, ...extension])];
+
+export const JOURNEY = catalogue.map(({ base, tier, targets, recipeWord, opener }, i) => {
+  const id = 'journey-' + String(i + 1).padStart(2, '0');
+  const options = { id, seed: 'journey:' + (i + 1), base, tier, theme: chapterFor(i).theme };
+  let d;
+  if (targets) {
+    d = fixedDescriptor(options, targets, extendedDictionary);
+  } else if (i < JOURNEY_TABLE.length) {
+    d = buildDescriptor(options);
+  } else {
+    const { targets: words, bonus } = pickTargets(base, tier, options.seed, extendedDictionary);
+    d = fixedDescriptor(options, words, extendedDictionary, bonus);
+  }
   d.index = i;
+  if (recipeWord) d.recipeWord = recipeWord;
+  if (opener) hideBiscuits(d, opener, 2);
   return d;
 });
+
+export const BISCUIT_LANGUAGES = ['en', 'es', 'de', 'fr', 'pt'];
+export const JOURNEYS = {
+  en: JOURNEY,
+  ...Object.fromEntries(Object.entries(WORD_PACKS).map(([language, rows]) => {
+    const dictionary = [...new Set(rows.flatMap(([, targets]) => targets.split(' ')))];
+    return [language, rows.map(([base, targets], index) => {
+      const tier = base.length <= 4 ? 'easy' : base.length <= 6 ? 'medium' : 'hard';
+      return fixedDescriptor({
+        id: 'journey-' + language + '-' + (index + 1), seed: 'journey:' + language + ':' + (index + 1),
+        base, tier, theme: CHAPTERS[Math.floor(index / 4)].theme, index, language,
+      }, targets.split(' '), dictionary);
+    })];
+  })),
+};
+
+export function chapterProgress(id, completedStages) {
+  const chapter = CHAPTERS.find((section) => section.id === id);
+  if (!chapter) return null;
+  const stages = JOURNEY.slice(chapter.start, chapter.end);
+  const completed = new Set(completedStages);
+  return {
+    complete: stages.every((stage) => completed.has(stage.id)),
+    picture: stages.filter((stage) => stage.recipeWord).map((stage) => completed.has(stage.id)),
+    line: stages.filter((stage) => stage.recipeWord).map((stage) => completed.has(stage.id) ? stage.recipeWord : null),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Challenge stages — constrained goals.
@@ -249,7 +376,13 @@ export function derivePractice(difficulty, seedNum) {
 // ---------------------------------------------------------------------------
 // Resolve a descriptor from a seed string (used by server score validation).
 
-export function descriptorFromSeed(seed) {
+export function journeyPrerequisite(language, index) {
+  if (index === 0) return null;
+  if (language === 'en' && index === larderEnd) return JOURNEY[bookEnd - 1].id;
+  return JOURNEYS[language]?.[index - 1]?.id ?? null;
+}
+
+export function descriptorFromSeed(seed, version = CONTENT_VERSION) {
   if (typeof seed !== 'string') return null;
   if (seed.startsWith('daily:')) {
     const date = seed.slice(6);
@@ -257,9 +390,9 @@ export function descriptorFromSeed(seed) {
     return deriveDaily(date);
   }
   if (seed.startsWith('journey:')) {
-    const n = Number(seed.slice(8));
-    if (!Number.isInteger(n) || n < 1 || n > JOURNEY.length) return null;
-    return JOURNEY[n - 1];
+    const match = /^journey:(?:(es|de|fr|pt):)?([1-9]\d*)$/.exec(seed);
+    if (!match || (version === LEGACY_CONTENT_VERSION && (match[1] || Number(match[2]) > JOURNEY_TABLE.length))) return null;
+    return JOURNEYS[match[1] || 'en'][Number(match[2]) - 1] || null;
   }
   if (seed.startsWith('challenge:')) {
     return CHALLENGES.find((c) => c.seed === seed) || null;
@@ -283,7 +416,6 @@ export function validateContent() {
     const letters = d.letters;
     const seen = new Set();
     for (const t of d.targets) {
-      if (!WORD_SET.has(t)) errors.push(`${d.id}: target "${t}" not in dictionary`);
       if (!canForm(letters, t)) errors.push(`${d.id}: target "${t}" not formable from "${letters}"`);
       if (seen.has(t)) errors.push(`${d.id}: duplicate target "${t}"`);
       seen.add(t);
@@ -299,7 +431,11 @@ export function validateContent() {
       errors.push(`${d.id}: move limit ${d.mechanics.moveLimit} below target count (soft lock)`);
     }
   };
-  JOURNEY.forEach(checkStage);
+  Object.values(JOURNEYS).forEach((journey) => journey.forEach(checkStage));
+  for (const stage of JOURNEY.filter((d) => d.hidden)) {
+    const visible = stage.letters.split('').filter((_, i) => !stage.hidden.includes(i)).join('');
+    if (!stage.targets.some((word) => canForm(visible, word))) errors.push(stage.id + ': no playable opening target');
+  }
   CHALLENGES.forEach(checkStage);
   // Sample of generated dailies across a date range.
   for (let day = 1; day <= 28; day += 3) {

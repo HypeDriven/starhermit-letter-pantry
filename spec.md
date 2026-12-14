@@ -14,8 +14,8 @@ hiding in that tray has been served.
 |---|---|
 | Genre | Single-player anagram / word-finding puzzle |
 | Players | 1, with an asynchronous high-score board |
-| Session | 90 s (Journey stage 1) to ~5 min (hard Daily); a full Journey run is ~2 h |
-| Platforms | The StarHermit engine 1.55.0 (host API 1.55, `engine.minor=55`): natively in the StarHermit client and in desktop and mobile browsers through the engine's web runtime, portrait and landscape |
+| Session | 90 s (Journey stage 1) to ~5 min (hard Daily); a full Journey run spans multiple sessions |
+| Platforms | The StarHermit engine 1.62.0 (host API 1.62, `engine.minor=62`): natively in the StarHermit client and in desktop and mobile browsers through the engine's web runtime, portrait and landscape |
 | Rendering | `starhermit:scene` for the pantry and biscuits, **plus** a complete `starhermit:ui` layer (focus, keyboard, gamepad, touch, screen readers). The scene is decoration; the UI is the game. |
 | Entry point | `native/main.ts` (`engine.entry`); browsers open the loader `index.html` that `npm run package` writes (`launch=index.html`) |
 
@@ -24,7 +24,7 @@ hiding in that tray has been served.
 | File | Responsibility |
 |---|---|
 | `starhermit.txt` | Manifest: engine pin, capabilities (`platform`, `storage`, `clipboard`), `server=score-script.js`, the actions' `control.*` keys and `engine.gamepad.*` buttons |
-| `native/main.ts` | State machine (title → modes → lists → preparing → active ⇄ paused → resolving → results), round lifecycle on `session.js`, command dispatch and refusal sentences, Learn lesson gates, progression, achievements, Daily best, score posting, input (actions, typed letters), lifecycle |
+| `native/main.ts` | State machine (title → modes → lists → active ⇄ paused → resolving → results), round lifecycle on `session.js`, command dispatch and refusal sentences, Learn lesson gates, progression, achievements, Daily best, score posting, input (actions, typed letters), lifecycle |
 | `native/screens.ts` | Every screen, the play HUD and tray, the pause / settings / help dialogs, results and the toast (`starhermit:ui`), with the four layouts |
 | `native/render.ts` | The pantry scene: wall, counter, tray, shelves with jars and tins, the letter biscuits, sparks, dust, bulb shimmer, camera fit and kick, post effects per graphics level |
 | `native/quality.ts` | The browser build's presets and budgets keyed by the runtime's quality tier |
@@ -34,7 +34,7 @@ hiding in that tray has been served.
 | `native/style.ts`, `tools/ui-style.css` → `assets/ui-style.json` | The browser build's style sheet, class-based, converted with `starhermit css` (`npm run css`); high-contrast and colour-vision-safe tokens |
 | `native/game.ts` | Typed facade over the shared JS modules |
 | `rules.js` | Pure deterministic rules engine: RNG, commands, scoring, undo, serialization, replay. No DOM, no timers |
-| `content.js`, `words.js` | Versioned content (dictionary-derived stages, lessons, Journey, challenges, Daily/Practice generators, themes, achievements, validator) and the English dictionary |
+| `content.js`, `words.js`, `pantry-content.js` | Journey chapters, dictionary words, authored special trays, localized word packs, lessons, challenges, Daily and Practice generators, themes, achievements and the content validator |
 | `session.js` | Session orchestration: command ids, injectable clock (`setClock`), replay envelope, checksummed snapshot records |
 | `progress.js` | Pure progress document: normalise, two-device merge, the browser build's cloud save and account settings |
 | `score-script.js` | StarHermit platform script (`server=`): range-checks a finished round's total and posts it to the `high-score` board |
@@ -97,7 +97,7 @@ play* and Settings over the pantry key art (the 3D pantry behind it). Two routes
 *How to play* is reachable from the title and any pause menu, and states the scoring formula
 verbatim.
 
-**Session shape.** Mode → 3 s countdown → 1–5 min of pick/submit with occasional shuffle and hint
+**Session shape.** Mode → 1–5 min of pick/submit with occasional shuffle and hint
 → results with a six-row breakdown → Retry, Next stage, or title. A round in progress survives a
 reload: the title offers *Resume saved round*.
 
@@ -185,7 +185,7 @@ whole hash chain, and `server.js` uses it to revalidate submissions.
 | Mode | Content | Targets | Tools | Ranked |
 |---|---|---|---|---|
 | **Learn** | 3 authored lessons (`LESSONS`) | 3–5 | all | no |
-| **Journey** | 42 stages (`JOURNEY_TABLE`), sequential unlock | 4/6/8 by tier | by tier | no |
+| **Journey** | Six English chapters and independent Spanish, German, French and Portuguese tracks with 12 trays each | by tray | by tier | no |
 | **Daily Pantry** | one stage per UTC date, `deriveDaily(date)` | 6 or 8 | medium/hard tier | **yes** |
 | **Practice** | seeded by `floor(now/60000)`, difficulty chosen | by tier | by tier | no |
 | **Challenge** | 4 authored constraint stages | 6–8 | restricted | no |
@@ -198,14 +198,20 @@ whole hash chain, and `server.js` uses it to revalidate submissions.
 | medium | 6 | 4 | none | yes | 2 | 240 s |
 | hard | 8 | 4 | 14 | **no** | 1 | 300 s |
 
-**Difficulty curve.** The Journey table walks 3–5 letter bases (`tea`, `bread`, `steam`) through
-6-letter medium bases (`pantry`, `singer`, `listen`) to 7-letter hard bases (`biscuit`,
-`kitchen`, `roasted`). Difficulty rises on four axes at once — letter count, minimum target
-length, tool removal, move limit — never by inflating numbers. Stage *n* unlocks when stage *n−1*
-is in `progression.completedStages`.
+Stages unlock in order within each biscuit language, and cleared stages remain replayable.
+The first 42 English stages keep their original word lists and stage IDs. The Larder continues
+with over 100 additional tray layouts, moving from four letters up to eight. The Tasting Room
+opens after the Recipe Book. It uses more unusual words, allows undo, and removes the move limit. Its face-down biscuits turn
+over when the first target is solved. Shuffling before the reveal moves only visible biscuits.
+Hints before the reveal point to an opening word that can be made with the visible biscuits. The Journey picker groups long chapters into tray-number ranges. The tray shows the latest submission result until the player begins another word.
+
+The five Recipe Book stages each uncover one slice of an herb soup illustration. Open the book
+in the Journey chapter picker to see the pieces you have earned. The target words in tray order
+spell the recipe line, which appears in full at completion. Both rewards use saved stage clearance.
 
 **Challenges.** `RATION` (pantry, 8 moves, no undo, no hints), `RUSH` (stream, 90 s target, no
 undo), `NOSHUFFLE` (master, fixed tray, 12 moves), `LARDER` (harvest, 10 moves, no tools at all).
+Each fixed Challenge tray saves your highest completed score. The Challenge menu shows the score to beat, and clearing the same tray with a higher score calls out the new record. Retry uses the same tray and rules.
 
 **Daily.** `dailySeed(date) = 'daily:' + ISO date`; the base word is drawn from the non-easy
 Journey bases and the tier is hard at ≥7 letters. Client and server run the identical function,
@@ -225,7 +231,7 @@ Keys and pad buttons are the manifest's actions; players rebind them in the runt
 
 | Action | Keyboard | Gamepad | Pointer / touch |
 |---|---|---|---|
-| Pick / unpick a letter | Type the letter (picks the first free biscuit showing it), or focus a biscuit and press Enter | D-pad / stick to a biscuit, South | Click or tap the biscuit (64 px desktop, 56 px portrait, 48 px landscape) |
+| Pick / unpick a letter | Type the letter (picks the first free biscuit showing it), or focus a biscuit and press Enter | D-pad / stick to a biscuit, South | Click or tap the biscuit (up to 64 px desktop, 76 px portrait, 48 px landscape) |
 | Move between letters (`next` / `prev`) | → ↓ / ← ↑ (wrapping; from the letters field → goes to the first biscuit, ← to the last) | Right / Left shoulder | — |
 | Submit (`submit`) | Enter in the letters field or with nothing focused | North | Submit button |
 | Unpick last (`unpick`) | Backspace | West | tap the lifted biscuit |
@@ -245,7 +251,7 @@ picks the first free biscuit showing it; a letter the tray has no free biscuit f
 sentence ("No free X biscuit in the tray.") and the invalid cue. With a biscuit or nothing focused,
 letter keys type the same way; an action bound to a letter key (U, H, P, R) types while the tray has
 the focus and acts when another button has it. Touch-first devices get no automatic focus (no
-keyboard pops up). The words are English dictionary words in every interface language.
+keyboard pops up). In accented word packs, type accents or tap the matching biscuit.
 
 Key handling ignores chords with Ctrl/Meta/Alt. Enter on a focused button activates it (a focused
 biscuit picks), as the browser build's rule "Enter submits when focus is not on a button".
@@ -265,7 +271,7 @@ pressed toggle, appends to the current-word readout, plays `tile-select` and giv
 ```
 boot ─▶ title ─┬─▶ modes ─┬─▶ journey ───┐
                │          ├─▶ practice ──┤
-               │          ├─▶ challenges ┼─▶ preparing (3-2-1) ─▶ play ⇄ pause dialog (Settings / Help)
+               │          ├─▶ challenges ┼─▶ play ⇄ pause dialog (Settings / Help)
                │          ├─▶ daily ─────┤                          │
                │          └─▶ learn ─────┘                    resolving (900 ms)
                ├─▶ help                                             │
@@ -291,7 +297,7 @@ return unless the player paused.
 - **Tablet:** the same with 240 / 220 px rails and 0.9× rail text.
 - **Portrait phone (≤ 760 px wide):** status on top (title and objective beside wrapping slots, at
   most 34 % of the height, scrolling inside), actions in a wrapping row in the bottom rail, the tray
-  above it, 56 px biscuits.
+  above it. The tray uses up to 76 px biscuits and wraps long trays to a second row. The score is on a line above the moves and time.
 - **Landscape phone (≤ 900 px wide):** 190 px rails, the actions in two columns of tighter buttons,
   48 px biscuits and a smaller current word, rails scrolling inside.
 
@@ -319,9 +325,10 @@ The runtime's high contrast swaps the tokens to black / white with a `#ffd700` a
 focus and drops the photographic backgrounds (title art, results tray). *Color-vision-safe palette*
 moves the accent to `#4dd2ff`, danger to `#ff9f1c` and found slots to `#1c6a8a`.
 
-**Themes** (`content.THEMES`, five): Classic Pantry, Midnight Shelf, Orchard Pantry, Berry Cellar,
-Frost Larder. A stage picks one via `fnv1a(id) % THEMES.length`; Settings › Themes overrides it live
-until the next round starts.
+**Rooms.** The six English Journey chapters each use a distinct kitchen setting. The Bakery
+Counter displays loaves, the Tea Shelf displays cups, and the Night Pantry displays lanterns.
+The most recently unlocked room in chapter order appears behind the title once its chapter is
+complete. Settings › Themes can override the current room until the next round starts.
 
 **Shape language.** Rounded squares everywhere: the biscuit is an extruded rounded-rect with a bevel,
 the letter button a 16 px-radius square, panels 14 px, buttons 10 px. Jars are soft cylinders.
@@ -343,12 +350,12 @@ they spell PANTRY. The camera pulls back whenever the biscuits would not fit the
 of it on wide windows, where the rails sit, else 0.94). ACES filmic tone mapping; a warm key light
 (three.js r170 intensities ÷ π) with soft shadows, a hemisphere fill and a warm pantry bulb.
 
-The runtime's Options choose the graphics level (Auto by the device, or a level). Shadows and their
+The runtime's graphics Options offer Auto and Custom. Auto follows the device's recommended settings. Custom can reduce individual effects from the game's graphics level. Shadows and their
 map size, AO, bloom, the grade and anti-aliasing are the level's own (`levelSettings()`, the engine's
 table every StarHermit game reads; the tables show each tier's anchor level, and levels above an anchor
 raise them); its quality tier picks the browser build's art preset and budget (`native/quality.ts`),
 and the level's particle budget over the tier's anchor scales the sparks (≤ 2×). Render scale, the pixel-ratio cap, adaptive resolution, the frame-rate limit
-and the frame-rate readout are the runtime's; the old per-effect overrides are not offered.
+and the frame-rate readout are the runtime's.
 
 | Tier | Shadows | AO | Bloom | Grade | AA | Reflections | Surfaces | Particles | Motion |
 |---|---|---|---|---|---|---|---|---|---|
@@ -414,9 +421,8 @@ This table is the source of `sfx/manifest.txt`.
 | `roundFailed` | `sfx/round-failed.opus` | Three soft falling piano notes and a muted knock | `terminal` event, reason `out-of-moves` or `resigned`; friendly, not punitive |
 | `hint` | `sfx/hint-reveal.opus` | Crystal-rim shimmer with a brief rising glint | `hint` event — Hint button, H or the right trigger |
 | `undo` | `sfx/undo.opus` | Paper slid back across a wooden table | `undo` event — Undo button, U or the left trigger |
-| `roundStart` | `sfx/round-start.opus` | Tray of biscuits set down on a counter: one solid thud, then a settling rattle | Once in `startRound()`, after the HUD mounts; marks preparing → active |
+| `roundStart` | `sfx/round-start.opus` | Tray of biscuits set down on a counter: one solid thud, then a settling rattle | Once in `startRound()`, after the HUD mounts; marks the start of the round |
 | `achievement` | `sfx/achievement-unlock.opus` | Brass bell, rising three-note celesta figure, shimmer tail | 700 ms into the results screen when a new achievement unlocked; captioned |
-| `countdownTick` | `sfx/countdown-tick.opus` | Single dry wooden metronome tick | Once per second on the preparing screen's 3-2-1, in sync with the announced number |
 
 All clips: MOSS-SoundEffect v2.0, 48 kHz mono Opus, 96 kbps VBR, loudness-normalised (I=−20,
 TP=−2), 100 inference steps.
@@ -436,9 +442,9 @@ The product requires en-US, en-GB, es-419, es-ES, de-DE, fr-FR, fr-CA, pt-BR and
   fr-CA their differences from es-419 and fr-FR). Content copy (themes, achievements, lessons,
   challenges, tiers, captions, refusals) is English data translated at display time. Account strings
   are the engine's `starhermit.*` strings.
-- **The dictionary is content, not UI.** Word validation is English by construction (`words.js` +
-  the derived targets) in every interface language; typed letters are A–Z. A localized word set would
-  need per-locale dictionaries and a new `CONTENT_VERSION` so server-side replay stays exact.
+- Journey's Biscuit language option sets the language of the words independently of the
+  interface. The original English tracks and the Spanish, German, French and Portuguese packs
+  use stable, separate stage IDs. Daily, Practice, Learn and Challenge keep their English trays.
 - `tests/i18n.test.mjs` checks every key found in `native/*.ts` and the content in all locales, with
   the same placeholders, and that no locale keeps stale keys.
 
@@ -469,14 +475,14 @@ The product requires en-US, en-GB, es-419, es-ES, de-DE, fr-FR, fr-CA, pt-BR and
 ## 12. StarHermit integration
 
 Manifest (`starhermit.txt`): `name`, `owner`, `server=score-script.js`, `cover=cover.jpg`,
-`launch=index.html`, `engine.api=1`, `engine.entry=native/main.ts`, `engine.version=1.55.0`,
-`engine.minor=55`, `engine.capabilities=platform,storage,clipboard`, one `control.<action>` and one
+`launch=index.html`, `engine.api=1`, `engine.entry=native/main.ts`, `engine.version=1.62.0`,
+`engine.minor=62`, `engine.capabilities=platform,storage,clipboard`, one `control.<action>` and one
 `engine.gamepad.<action>` per action (next, prev, submit, unpick, clear, pause, undo, hint, camera).
 
 | Feature | How |
 |---|---|
 | Player | `starhermit:platform` `player()`: the display name with the sync state on the title and in the HUD; guests play signed out; **Sign in with StarHermit** (`requestSignIn`) on the title for guests; a session that ends toasts "signed out" and play continues |
-| Save | The progress document (completed stages, lessons, stats, achievements, Daily bests) is the game's save (`saves`), on the device and in the account; a conflict merges both (union of stages, lessons and achievements, larger counters, best Daily per date: `progress.js merge`) |
+| Save | The progress document (completed stages, lessons, stats, achievements, Daily and Challenge bests) is the game's save (`saves`), on the device and in the account; a conflict merges both (union of stages, lessons and achievements, larger counters, best score per Daily date and fixed Challenge tray: `progress.js merge`) |
 | Old cloud saves | The browser build's slot (`game:<slug>`, its JS SDK JSON doc) shows as a foreign save: it is merged in and replaced once (`saveJSON … replaceForeign`) |
 | Old settings | The browser build's account settings KV: the game's options carry over, then all its keys (volumes, graphics, `ui.language`, …) are removed |
 | Resumable round | `session.js`'s `last-snapshot` stays on the device (device key/value storage, as localStorage before) |
@@ -499,12 +505,12 @@ Results and leaderboards follow the platform policy: the only recorded result is
 (`native/*.ts`) imports them unchanged (`allowJs`); `server.js` imports `rules.js` and `content.js`
 so validation shares one implementation.
 
-**Time.** The runtime's fixed steps (60 Hz) drive the session clock (`session.js setClock`), the 3-2-1
-countdown (a tick each second, the round at 3.2 s) and the 900 ms results delay, so a hidden window
+**Time.** The runtime's fixed steps (60 Hz) drive the session clock (`session.js setClock`), the 900 ms results delay, so a hidden window
 never counts and play scripts replay exactly; every command carries the clock's stamp, as before.
 
-**Determinism and replay.** Content is derived, never hand-listed; `replay(descriptor, commands)`
-reproduces the state and hash chain, asserted in `npm test` and used by `server.js`.
+**Determinism and replay.** Each seed identifies the same dictionary-derived or authored
+tray. `replay(descriptor, commands)` reproduces the state and hash chain, asserted in
+`npm test` and used by `server.js`.
 
 **Persistence.** Checksummed `{v, checksum, body}` records (`session.js`) for the resumable round on
 the device; the progress document in the engine save; options in engine settings.
@@ -576,8 +582,7 @@ Escape to pause; it fails on console errors or warnings or the runtime's error s
    never read it); kept so replays and the server validator stay exact.
 9. **Guests' progress from the browser build's localStorage does not migrate** (only cloud saves do);
    the browser build's per-effect graphics overrides are not offered.
-10. **The words are English** in every interface language (§10).
-11. **Signed-in paths** (foreign-save migration, the board read and score posting) are covered by unit
+10. **Signed-in paths** (foreign-save migration, the board read and score posting) are covered by unit
     tests of their logic; they cannot run in the signed-out checks.
 
 ---
@@ -597,9 +602,9 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 <!-- regional-localization:end -->
 
-## Engine 1.55.0
+## Engine 1.62.0
 
-Browser play uses the StarHermit 1.55.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the StarHermit 1.62.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 The help screen replays through retained native UI while its contents, options, layout and key bindings are unchanged.
 
@@ -609,4 +614,4 @@ Higher graphics tiers use native per-object motion blur for moving pieces and ef
 
 On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software.
 
-On engine 1.55.0 (host API minor 55), slow devices get the engine's resolution and quality budget at the lowest graphics levels.
+StarHermit 1.62.0 uses GPU timestamps when WebGPU exposes them. Auto keeps its render scale through frame delays that lowering the resolution cannot fix. The engine also makes the mobile startup benchmark more consistent and defers shader variants until a frame uses them.

@@ -23,14 +23,14 @@ frames 10
 click =Play
 until 60 Choose a mode
 frames 10
-click =Start #3
+click =Practice
 until 60 Pick a difficulty
 frames 10
 expect Hard
 click =Back
 until 60 Choose a mode
 frames 10
-click =Start #4
+click =Challenge
 until 60 Challenges
 frames 10
 expect PANTRY —
@@ -51,7 +51,7 @@ frames 10
 click =Back
 until 60 Choose a mode
 frames 10
-click =Start #2
+click =Daily Pantry
 until 400 Daily Pantry —
 until 400 target words
 frames 20

@@ -9,7 +9,8 @@
 //     tutorial: { completedLessons: [lessonId] },
 //     stats: { targetWordsFound, roundsCompleted, completionStreak },
 //     achievements: { unlocked: [id] },
-//     boards: { daily: { 'daily:YYYY-MM-DD': { score, durationMs, date } } } }
+//     boards: { daily: { 'daily:YYYY-MM-DD': { score, durationMs, date } },
+//               challenges: { challengeId: score } } }
 // The browser build (platform.js buildCloudDoc) kept it in its cloud slot as
 // { schemaVersion: 1, savedAt, progression, tutorial, stats, achievements, boards }.
 
@@ -35,6 +36,12 @@ function dailyBoard(raw) {
   return out;
 }
 
+function challengeBoard(raw) {
+  return Object.fromEntries(Object.entries(obj(raw)).filter(([id, score]) =>
+    /^challenge-[a-z]+$/.test(id) && Number.isSafeInteger(score)
+  ));
+}
+
 /** A progress document from anything (a save, the old cloud doc), with every field valid. */
 export function normalize(raw) {
   const r = obj(raw);
@@ -44,18 +51,22 @@ export function normalize(raw) {
     tutorial: { completedLessons: ids(obj(r.tutorial).completedLessons) },
     stats: { targetWordsFound: count(st.targetWordsFound), roundsCompleted: count(st.roundsCompleted), completionStreak: count(st.completionStreak) },
     achievements: { unlocked: ids(obj(r.achievements).unlocked) },
-    boards: { daily: dailyBoard(obj(r.boards).daily) },
+    boards: { daily: dailyBoard(obj(r.boards).daily), challenges: challengeBoard(obj(r.boards).challenges) },
   };
 }
 
 /** Two devices' progress (platform.js mergeCloudDocs): the union of completed stages, lessons and
- * achievements, the larger stats counters, the best daily score per seed. Symmetric. */
+ * achievements, the larger stats counters, and the best score per daily or fixed tray. */
 export function merge(a, b) {
   const x = normalize(a), y = normalize(b);
   const union = (p, q) => [...new Set([...p, ...q])];
   const daily = { ...x.boards.daily };
   for (const [seed, e] of Object.entries(y.boards.daily)) {
     if (!daily[seed] || e.score > daily[seed].score) daily[seed] = e;
+  }
+  const challenges = { ...x.boards.challenges };
+  for (const [id, score] of Object.entries(y.boards.challenges)) {
+    challenges[id] = Math.max(challenges[id] ?? score, score);
   }
   return {
     progression: { completedStages: union(x.progression.completedStages, y.progression.completedStages) },
@@ -66,7 +77,7 @@ export function merge(a, b) {
       completionStreak: Math.max(x.stats.completionStreak, y.stats.completionStreak),
     },
     achievements: { unlocked: union(x.achievements.unlocked, y.achievements.unlocked) },
-    boards: { daily },
+    boards: { daily, challenges },
   };
 }
 

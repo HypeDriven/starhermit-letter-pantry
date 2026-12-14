@@ -4,7 +4,7 @@ frames 20
 click =Play
 until 60 Choose a mode
 frames 10
-click =Start #1
+click =Journey
 until 60 stages complete
 frames 10
 click Stage 1: tea
@@ -35,7 +35,7 @@ key Enter 1
 frames 5
 until 200 Pantry stocked
 frames 10
-expect Journey progress: 1/42
+expect Journey progress: 1/185
 expect First Batch
 click =Next stage
 until 400 Journey stage 2

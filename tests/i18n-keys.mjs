@@ -5,7 +5,7 @@
 // data, not UI text.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { THEMES, ACHIEVEMENTS, LESSONS, CHALLENGES, PRACTICE_DIFFICULTIES } from '../content.js';
+import { THEMES, CHAPTERS, ACHIEVEMENTS, LESSONS, CHALLENGES, PRACTICE_DIFFICULTIES } from '../content.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const unescape = (s) => s.replace(/\\(['"\\])/g, '$1');
@@ -27,6 +27,7 @@ export function contentKeys() {
   const keys = new Set();
   const add = (...v) => v.forEach((s) => { if (typeof s === 'string' && s) keys.add(s); });
   for (const t of THEMES) add(t.name);
+  for (const c of CHAPTERS) add(c.name);
   for (const a of ACHIEVEMENTS) add(a.name, a.desc);
   for (const l of LESSONS) { add(l.title); for (const st of l.steps) add(st.text); }
   for (const c of CHALLENGES) add(c.challenge);

@@ -22,7 +22,6 @@ const SAMPLES: Record<string, string> = {
   select: "tile-select", deselect: "tile-deselect", clear: "tray-clear", shuffle: "tray-shuffle", uiClick: "ui-click",
   submitInvalid: "submit-invalid", wordBonus: "word-bonus", wordComplete: "word-complete", roundComplete: "round-complete",
   roundFailed: "round-failed", hint: "hint-reveal", undo: "undo", roundStart: "round-start", achievement: "achievement-unlock",
-  countdownTick: "countdown-tick",
 };
 const INTERFACE = new Set(["uiClick"]);
 

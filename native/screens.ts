@@ -8,8 +8,7 @@ import { openLocalizedOptions as __l10nOptions } from "./l10n/menu.ts";
 // every frame over the pantry: the title (name, tagline, Play, Resume saved
 // round, Daily, Journey, How to play, Settings, the player line, Sign in /
 // Invite, the content version), the mode cards and the Journey / Practice /
-// Challenges / Learn lists, How to play, Settings, the 3-2-1 preparing
-// panel, the play screen (the objective rail with the word slots, bonus
+// Challenges / Learn lists, How to play, Settings, the play screen (the objective rail with the word slots, bonus
 // count and lesson box; the status and action rail; the tray with the
 // current word, the letter biscuits and the letters field), the pause menu
 // with its Settings and Help overlays, the results, and the toast. The
@@ -22,8 +21,7 @@ import { openLocalizedOptions as __l10nOptions } from "./l10n/menu.ts";
 // every frame over the pantry: the title (name, tagline, Play, Resume saved
 // round, Daily, Journey, How to play, Settings, the player line, Sign in /
 // Invite, the content version), the mode cards and the Journey / Practice /
-// Challenges / Learn lists, How to play, Settings, the 3-2-1 preparing
-// panel, the play screen (the objective rail with the word slots, bonus
+// Challenges / Learn lists, How to play, Settings, the play screen (the objective rail with the word slots, bonus
 // count and lesson box; the status and action rail; the tray with the
 // current word, the letter biscuits and the letters field), the pause menu
 // with its Settings and Help overlays, the results, and the toast. The
@@ -35,15 +33,16 @@ import { openLocalizedOptions as __l10nOptions } from "./l10n/menu.ts";
 import { frame } from "starhermit:engine";
 import { requestRebind } from "starhermit:input";
 import * as draw from "starhermit:draw";
+import { OffscreenCanvas } from "starhermit:canvas";
 import * as ui from "starhermit:ui";
-import { Content, type Snapshot } from "./game.ts";
+import { Content, Rules, type Snapshot } from "./game.ts";
 import { account, N, T } from "./i18n.ts";
 import * as platform from "./platform.ts";
 import {
-  app, can, click, command, copyInvite, dailyDate, hasSnapshot, keysFor, leaderboardLine, leaveRound, lessonBox, modeLabel,
-  nextStage, openOverlay, openScreen, pauseRound, pickTheme, playChallenge, playDaily, playJourney, playLesson, playPractice, progress,
-  resumeRound, resumeSaved, retry, settings, showTitle, signIn, toggleLetter, typedInField, letterLabel, focusTyping, pointerActivation,
-  TYPE_ID, TYPING, typingFocus,
+  app, can, click, command, copyInvite, currentJourney, dailyDate, hasSnapshot, journeyDone, keysFor, leaderboardLine, leaveRound, lessonBox, modeLabel,
+  nextStage, openOverlay, openScreen, pauseRound, pickBiscuitLanguage, pickTheme, playChallenge, playDaily, playJourney, playLesson, playPractice, progress,
+  resumeRound, resumeSaved, retry, settings, showTitle, signIn, toggleLetter, typedInField, letterLabel, focusTyping, pointerActivation, visibleLetters,
+  TRAYS_PER_PAGE, TYPE_ID, TYPING, typingFocus, unlockedStage,
 } from "./main.ts";
 
 export const LETTER_ID = (i: number): string => `letter-${i}`;
@@ -116,7 +115,6 @@ function drawScreensImmediate(): void {
     case "learn": page("learn", L, learnScreen, { max: 560 }); break;
     case "help": page("help", L, (w) => helpBody(w, () => { click(); showTitle(); }), { max: 620 }); break;
     case "settings": page("settings", L, (w) => settingsBody(w, () => { click(); showTitle(); }), { max: 560 }); break;
-    case "preparing": page("preparing", L, preparingScreen, { max: 480 }); break;
     case "play": playScreen(L); break;
     case "results": page("results", L, resultsScreen, { max: 620, min: 480 }); break;
   }
@@ -173,7 +171,7 @@ function titleScreen(w: number): void {
     button({ id: "btn-play", text: T("Play"), style: "btn-big", act: () => openScreen("modes") }, w);
     if (hasSnapshot()) button({ id: "btn-resume", text: T("Resume saved round"), act: resumeSaved }, w);
     button({ id: "btn-daily", text: T("Daily Pantry — {date}", { date: dailyDate() }), act: playDaily }, w);
-    button({ id: "btn-journey", text: T("Journey ({done}/{total})", { done: progress().progression.completedStages.length, total: Content.JOURNEY.length }), act: () => openScreen("journey") }, w);
+    button({ id: "btn-journey", text: T("Journey ({done}/{total})", { done: journeyDone(), total: currentJourney().length }), act: () => openScreen("journey") }, w);
     button({ id: "btn-help", text: T("How to play"), act: () => openScreen("help") }, w);
     button({ id: "btn-settings", text: T("Settings"), act: () => openScreen("settings") }, w);
   }, { spacing: 9.6, width: w });
@@ -187,7 +185,7 @@ function titleScreen(w: number): void {
 }
 
 const MODES: { id: string; title: string; desc: string; meta: string; go: () => void; primary?: boolean }[] = [
-  { id: "journey", title: N("Journey"), desc: N("Authored stages that teach and test you, one mechanic at a time."), meta: N("42 stages · solo · unranked"), go: () => openScreen("journey"), primary: true },
+  { id: "journey", title: N("Journey"), desc: N("Authored stages that teach and test you, one mechanic at a time."), meta: N("{total} stages · solo · unranked"), go: () => openScreen("journey"), primary: true },
   { id: "daily", title: N("Daily Pantry"), desc: N("One shared puzzle per UTC day. Same tray for everyone."), meta: N("1 round · ranked · ~3 min"), go: () => playDaily() },
   { id: "practice", title: N("Practice"), desc: N("Relaxed round at your chosen difficulty. Undo allowed."), meta: N("unranked · restartable"), go: () => openScreen("practice") },
   { id: "challenge", title: N("Challenge"), desc: N("Constrained rounds: move limits, speed targets, restricted tools."), meta: N("4 trials · unranked"), go: () => openScreen("challenges") },
@@ -200,35 +198,68 @@ function modesScreen(w: number): void {
   const cw = (w - gap * (cols - 1)) / cols;
   ui.grid("mode-grid", () => {
     for (const m of MODES) ui.column(`card-${m.id}`, () => {
-      para(T(m.title), cw - 30, "h3");
+      button({ id: `mode-${m.id}`, text: T(m.title), style: m.primary ? "btn-primary" : "btn", act: m.go }, cw - 30);
       para(T(m.desc), cw - 30, "body");
-      para(T(m.meta), cw - 30, "mode-meta");
-      button({ id: `mode-${m.id}`, text: T("Start"), style: m.primary ? "btn-primary" : "btn", act: m.go });
+      para(T(m.meta, m.id === "journey" ? { total: currentJourney().length } : null), cw - 30, "mode-meta");
     }, { style: "mode-card", width: cw, spacing: 6 });
   }, { columns: cols, gap, width: w, align: "stretch" });
   backButton(w, () => { click(); showTitle(); });
 }
 function journeyScreen(w: number, L: Layout): void {
   const p = progress();
+  const completed = new Set(p.progression.completedStages);
   heading("h2", T("Journey"), w, "journey-h");
-  para(T("{done} of {total} stages complete.", { done: p.progression.completedStages.length, total: Content.JOURNEY.length }), w, "body", "journey-count");
-  const maxH = Math.max(140, L.lh * 0.5);
-  const tall = (lastSize.get("stage-grid") ?? 0) > maxH;
+  para(T("{done} of {total} stages complete.", { done: journeyDone(), total: currentJourney().length }), w, "body", "journey-count");
+  const journey = currentJourney();
+  const selectedLanguage = Content.BISCUIT_LANGUAGES.indexOf(app.biscuitLanguage);
+  const languages = ["English", "Español", "Deutsch", "Français", "Português"];
+  const language = ui.id("biscuit-language").select(T("Biscuit language"), selectedLanguage, languages);
+  if (language !== selectedLanguage && Content.BISCUIT_LANGUAGES[language] && !fresh(0)) pickBiscuitLanguage(Content.BISCUIT_LANGUAGES[language]!);
+  const chapter = app.biscuitLanguage === "en" ? Content.CHAPTERS[app.journeyChapter] : null;
+  if (chapter) {
+    const chapterNames = Content.CHAPTERS.map((c) => {
+      const done = journey.slice(c.start, c.end).every((stage) => completed.has(stage.id));
+      return T(c.name) + (done ? " ✓" : "");
+    });
+    const selected = ui.id("journey-chapter").select(T("Chapter"), app.journeyChapter, chapterNames);
+    if (selected !== app.journeyChapter && Content.CHAPTERS[selected] && !fresh(0)) {
+      app.journeyChapter = selected;
+      app.journeyPage = 0;
+    }
+    if (chapter.id === "book") recipeBook(w);
+  }
+  const chapterStart = chapter?.start ?? 0, chapterEnd = chapter?.end ?? journey.length;
+  const pages = Math.ceil((chapterEnd - chapterStart) / TRAYS_PER_PAGE);
+  const page = Math.min(app.journeyPage, pages - 1);
+  if (pages > 1) {
+    const ranges = Array.from({ length: pages }, (_, i) => {
+      const first = chapterStart + i * TRAYS_PER_PAGE;
+      return (first + 1) + "–" + Math.min(first + TRAYS_PER_PAGE, chapterEnd);
+    });
+    const selected = ui.id("journey-page").select(T("Journey"), page, ranges);
+    if (selected >= 0 && selected < pages && selected !== page && !fresh(0)) app.journeyPage = selected;
+  }
+  const start = chapterStart + page * TRAYS_PER_PAGE;
+  const end = Math.min(start + TRAYS_PER_PAGE, chapterEnd);
+  const maxH = Math.max(140, L.lh * 0.36);
+  const gridId = "stage-grid-" + (chapter?.id ?? app.biscuitLanguage) + "-" + page;
+  const tall = (lastSize.get(gridId) ?? 0) > maxH;
   const gw = w - (tall ? 14 : 0);
   const gap = 8;
   const cols = Math.max(1, Math.floor((gw + gap) / (150 + gap)));
   const cw = (gw - gap * (cols - 1)) / cols;
   const list = (): void => {
-    const r = ui.grid("stage-grid", () => {
-      Content.JOURNEY.forEach((stage, i) => {
-        const unlocked = i === 0 || p.progression.completedStages.includes(Content.JOURNEY[i - 1]!.id);
-        const done = p.progression.completedStages.includes(stage.id);
+    const r = ui.grid(gridId, () => {
+      journey.slice(start, end).forEach((stage) => {
+        const i = stage.index!;
+        const unlocked = unlockedStage(i, app.biscuitLanguage, completed);
+        const done = completed.has(stage.id);
         const tier = T(stage.tier!);
-        const v = { n: i + 1, word: stage.base!, tier };
+        const v = { n: i + 1, word: !done && stage.recipeWord ? T("Picture tray") : stage.base!, tier };
         const aria = done ? T("Stage {n}: {word}, {tier}, completed", v) : unlocked ? T("Stage {n}: {word}, {tier}", v) : T("Stage {n}: {word}, {tier}, locked", v);
         const opts: ui.ButtonOptions = {
           content: () => {
-            ui.style(__l10nStyle("dt"), __l10nStyle(hc() || !done ? {} : { text: { color: "$accent" } })).label(`${i + 1}. ${stage.base!.toUpperCase()}${done ? " ✓" : ""}`);
+            ui.style(__l10nStyle("dt"), __l10nStyle(hc() || !done ? {} : { text: { color: "$accent" } })).label(`${i + 1}. ${v.word.toUpperCase()}${done ? " ✓" : ""}`);
             ui.style(__l10nStyle("stage-tier")).label(tier);
           },
         };
@@ -236,11 +267,86 @@ function journeyScreen(w: number, L: Layout): void {
         if (ui.style(__l10nStyle(done ? "btn-done" : "btn-stage"), __l10nStyle({ width: cw })).id(`stage-${i + 1}`).button(aria, opts) && unlocked && !fresh(0)) playJourney(i);
       });
     }, { columns: cols, gap, width: gw, align: "stretch" });
-    lastSize.set("stage-grid", r.height / L.sc);
+    lastSize.set(gridId, r.height / L.sc);
   };
-  if (tall) ui.scrollArea("stage-scroll", { width: w, height: maxH }, list, fresh() ? { scrollTo: { top: 0 } } : undefined);
+  if (tall) ui.scrollArea(gridId + "-scroll", { width: w, height: maxH }, list, fresh() ? { scrollTo: { top: 0 } } : undefined);
   else list();
   backButton(w, () => openScreen("modes"));
+}
+// Slices of this kitchen illustration are displayed only as their trays clear.
+let bookArt: OffscreenCanvas | null = null;
+function recipeIllustration(): OffscreenCanvas {
+  if (bookArt) return bookArt;
+  const canvas = new OffscreenCanvas(400, 156);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#eddbb0";
+  ctx.fillRect(0, 0, 400, 156);
+  ctx.fillStyle = "#c39a72";
+  ctx.fillRect(0, 109, 400, 47);
+  const oval = (x: number, y: number, rx: number, ry: number, color: string): void => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  oval(200, 134, 127, 14, "#a27555");
+  oval(208, 99, 120, 42, "#8f4735");
+  oval(208, 87, 122, 34, "#d79873");
+  oval(208, 86, 112, 29, "#9c4c30");
+  oval(208, 91, 104, 22, "#dd8e45");
+  ctx.lineWidth = 12;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#714327";
+  ctx.beginPath();
+  ctx.moveTo(226, 84);
+  ctx.lineTo(349, 27);
+  ctx.stroke();
+  oval(222, 85, 28, 13, "#966340");
+  for (const [x, y, color] of [[128, 89, "#527842"], [148, 96, "#63874a"], [174, 78, "#698044"], [181, 103, "#45633c"], [251, 97, "#63874a"], [275, 85, "#45633c"], [294, 96, "#527842"]] as const) {
+    oval(x, y, 8, 4, color);
+    oval(x - 8, y + 4, 5, 2, "#54703e");
+  }
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#fff0cc";
+  for (const x of [124, 166, 205]) {
+    ctx.beginPath();
+    ctx.moveTo(x, 58);
+    ctx.bezierCurveTo(x + 22, 46, x - 18, 35, x + 2, 16);
+    ctx.stroke();
+  }
+  bookArt = canvas;
+  return canvas;
+}
+function recipeBook(w: number): void {
+  const state = Content.chapterProgress("book", progress().progression.completedStages);
+  if (!state?.picture.length) return;
+  const width = Math.min(w, 400);
+  const filled = state.picture.filter(Boolean).length;
+  const caption = T("Picture pieces {found}/{total}", { found: filled, total: state.picture.length });
+  para(caption, w, "caption", "picture-progress", true);
+  ui.row("recipe-art-row", () => {
+    ui.id("recipe-art").widget(filled === state.picture.length ? T("A bowl of herb soup") : caption, {
+      role: "image", size: { width, height: width * 156 / 400 },
+      draw: (rect) => {
+        const tile = rect.width / state.picture.length;
+        const sourceW = 400 / state.picture.length;
+        state.picture.forEach((revealed, i) => {
+          const x = rect.x + tile * i;
+          if (revealed) draw.image(recipeIllustration(), x, rect.y, tile, rect.height, { source: { x: sourceW * i, y: 0, width: sourceW, height: 156 } });
+          else draw.box(x + 1, rect.y, tile - 2, rect.height, "slot");
+        });
+      },
+    });
+  }, { width: w, justify: "center" });
+  if (state.complete) {
+    const sentence = (words: (string | null)[]): string => {
+      const line = words.join(" ");
+      return line[0]!.toUpperCase() + line.slice(1) + ".";
+    };
+    para(sentence(state.line.slice(0, 2)) + " " + sentence(state.line.slice(2)), w, "body", "recipe-line", true);
+  } else {
+    para(state.line.map((word) => word?.toUpperCase() ?? "—").join(" · "), w, "body", "recipe-line", true);
+  }
 }
 const DIFFICULTY: Record<string, string> = { easy: N("Easy"), medium: N("Medium"), hard: N("Hard") };
 function practiceScreen(w: number): void {
@@ -251,8 +357,13 @@ function practiceScreen(w: number): void {
 }
 function challengesScreen(w: number): void {
   heading("h2", T("Challenges"), w, "challenges-h");
+  const bests = progress().boards.challenges;
   ui.column("challenge-list", () => {
-    for (const c of Content.CHALLENGES) button({ id: c.id, text: `${c.base!.toUpperCase()} — ${T(c.challenge!)}`, style: "btn-start", act: () => playChallenge(c.id) }, w);
+    for (const c of Content.CHALLENGES) {
+      button({ id: c.id, text: `${c.base!.toUpperCase()} — ${T(c.challenge!)}`, style: "btn-start", act: () => playChallenge(c.id) }, w);
+      const best = bests[c.id];
+      if (best !== undefined) para(T("Personal best: {score}", { score: best }), w, "note", `${c.id}-best`);
+    }
   }, { spacing: 8, width: w });
   backButton(w, () => openScreen("modes"));
 }
@@ -271,7 +382,7 @@ function helpBody(w: number, back: () => void): void {
   const cards: [string, string][] = [
     [T("Goal"), T("Rearrange the letter biscuits to find every target word. Bonus words score extra.")],
     [T("Select"), T("Tap or focus a letter and press Enter to pick it. Letters form a word in pick order.")],
-    [T("Typing"), T("Type a letter to pick the first free biscuit showing it. The words are English in every language.")],
+    [T("Typing"), T("Type a letter to pick the first free biscuit showing it.")],
     [T("Submit"), T("With 3+ letters picked, press Submit. Invalid words cost 25 points and break your streak.")],
     [T("Tools"), T("Shuffle mixes the tray. Undo takes back an action where allowed. Hint reveals a letter of an unfound word.")],
     [T("Keyboard"), T("{prev} {next} move between letters · Enter picks a focused letter · {submit} submits · {unpick} unpicks · {clear} clears · {pause} pause · {undo} undo · {hint} hint · {camera} camera reset.", {
@@ -317,13 +428,6 @@ function settingsBody(w: number, back: () => void): void {
   backButton(w, back);
 }
 
-// ------------------------------------------------------------------ preparing
-function preparingScreen(w: number): void {
-  heading("h2", modeLabel(app.meta), w, "prep-h", true);
-  const n = app.countdown.n;
-  ui.style(__l10nStyle("countdown"), __l10nStyle({ text: { align: "center" } })).id("countdown").label(n > 0 ? String(n) : "…");
-}
-
 // ------------------------------------------------------------------ play
 const fmtTime = (ms: number): string => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 function playScreen(L: Layout): void {
@@ -350,7 +454,7 @@ function playScreen(L: Layout): void {
       actionsH = r.height / L.sc;
       lastSize.set("rail-bottom", actionsH);
     });
-    tray(L, w, (lastSize.get("rail-bottom") ?? 140) + pad + 16, 56);
+    tray(L, w, (lastSize.get("rail-bottom") ?? 140) + pad + 12, 76);
     return;
   }
   const leftW = L.desktop ? 300 : L.landscape ? 190 : 240;
@@ -404,6 +508,8 @@ function objectiveRail(w: number, compact: boolean, small = false): void {
   const head = (): void => {
     p(modeLabel(app.meta), headW, "hud-heading", "hud-heading");
     p(T("Find all {n} target words ({found} found).", { n: snap.targets.length, found: snap.foundTargets.length }), headW, "objective", "objective");
+    if (snap.hidden && snap.foundTargets.length === 0) p(T("Find a target word to turn the biscuits over."), headW, "bonus", "face-down-note");
+    if (app.meta?.descriptor.recipeWord) p(T("Clear this tray to uncover a piece of the picture."), headW, "bonus", "picture-note");
   };
   if (compact) {
     // Portrait (style.css ≤ 760 px): heading and objective beside the slots, which wrap in rows.
@@ -430,11 +536,11 @@ function slots(w: number, wrap: boolean): void {
     const text = found ? tw.toUpperCase() : tw.split("").map((ch, p) => (reveals.includes(p) ? ch.toUpperCase() : "_")).join(" ");
     const cls = found ? "slot-text-found" : "slot-text";
     const tw2 = textWidth(text, [cls, { text: { font: __l10nFont(font) } }]);
-    return { tw, found, text, cls, width: wrap ? tw2 + 20 : w };
+    return { tw, found, text, cls, hinted: reveals.length > 0, width: wrap ? tw2 + 20 : w };
   });
   const slot = (it: typeof items[number], i: number): void => {
     ui.id(`slot-${i}`).widget(it.found ? T("Found: {word}", { word: it.tw }) : T("Unfound word, {n} letters", { n: it.tw.length }), {
-      role: "image", size: { width: it.width, height: 28 },
+      role: "image", description: it.hinted && !it.found ? it.text : undefined, size: { width: it.width, height: 28 },
       draw: (r, st) => {
         const k = st.scale;
         draw.box(r.x, r.y, r.width, r.height, it.found ? "slot-found" : "slot");
@@ -461,21 +567,24 @@ function actionRail(w: number, mode: "column" | "row" | "grid", small = false): 
   const snap = s.state as Snapshot;
   const k = small ? 0.9 : 1;
   const st = (cls: string, size: number): (string | ui.Style)[] => (k === 1 ? [cls] : [cls, { text: { size: size * k } }]);
-  const statusLines = (): void => {
+  const scoreLine = (): void => {
     ui.row("score-row", () => {
       ui.style(...__l10nStyle(st("status", 16))).label(T("Score:"));
       ui.style(...__l10nStyle(st("score-value", 20.8))).id("score").label(String(snap.score.total));
     }, { spacing: 5, align: "center" });
+  };
+  const roundStats = (): void => {
     ui.style(...__l10nStyle(st("status", 16))).id("moves").label(snap.mechanics.moveLimit != null
       ? T("Moves: {used}/{limit}", { used: snap.movesUsed, limit: snap.mechanics.moveLimit }) : T("Moves: {used}", { used: snap.movesUsed }));
     ui.style(...__l10nStyle(st("status", 16))).id("time").label(T("Time: {time} (par {par})", { time: fmtTime(s.elapsedMs()), par: fmtTime(snap.par.timeMs) }));
+  };
+  ui.column("status", () => {
+    scoreLine();
+    if (mode === "row") ui.row("round-stats", roundStats, { wrap: true, width: w, gap: { row: 4, column: 16 } });
+    else roundStats();
     const line = playerLine();
     if (line) para(line, w, "player-status", "sync-line");
-  };
-  if (mode === "row") {
-    const items: (() => void)[] = [statusLines];
-    flowItems(items, w);
-  } else ui.column("status", statusLines, { spacing: 4, width: w });
+  }, { spacing: 4, width: w });
   const acts: Btn[] = [
     { id: "act-submit", text: T("Submit"), style: "btn-primary", disabled: !can("submit"), act: () => { command({ type: "submit" }); focusTyping(); } },
     { id: "act-clear", text: T("Clear"), disabled: !can("clear"), act: () => { command({ type: "clear" }); focusTyping(); } },
@@ -490,7 +599,6 @@ function actionRail(w: number, mode: "column" | "row" | "grid", small = false): 
     ui.grid("actions", () => acts.forEach((b) => button({ ...b, style: b.style === "btn-primary" ? "btn-tight-primary" : "btn-tight" }, cw)), { columns: 2, gap: 5.6, width: w });
   } else flow("actions", acts, w, 8, "center");
 }
-function flowItems(items: (() => void)[], w: number): void { ui.row("status-row", () => items.forEach((f) => f()), { spacing: 16, width: w }); }
 
 /** The tray (style.css .lp-tray): the current word over the biscuits, then the letters field; bottom-centred. */
 function tray(L: Layout, w: number, bottom: number, size: number): void {
@@ -498,27 +606,39 @@ function tray(L: Layout, w: number, bottom: number, size: number): void {
   const snap = s.state as Snapshot;
   const word = snap.selected.map((i) => snap.letters[i]!.toUpperCase()).join("");
   ui.place("tray", { anchor: "bottom", y: bottom }, () => ui.column("tray-col", () => {
-    const cur = L.landscape ? [{ text: { size: 24 } }] : [];
-    ui.style(__l10nStyle("current"), ...__l10nStyle(cur), __l10nStyle({ text: { align: "center" } })).id("current").label(word || "·");
-    const gap = 10;
+    const feedback = !word && app.wordFeedback ? T(app.wordFeedback) : "";
+    const wordText: ui.Style = {
+      minHeight: L.portrait ? 46 : 36,
+      text: { align: "center", ...(feedback ? { size: 20, letterSpacing: 0 } : L.landscape ? { size: 24 } : {}) },
+    };
+    const wordStyle = ui.style(...__l10nStyle(["current", wordText]));
+    if (feedback) wordStyle.id("word-feedback").paragraph(feedback, w);
+    else wordStyle.id("current").label(word || "·");
+    const gap = L.portrait ? 8 : 10;
     const n = snap.letters.length;
-    const sz = Math.min(size, Math.floor((w - gap * (n - 1)) / n));
-    ui.row("letters", () => {
-      for (let i = 0; i < n; i++) letterButton(i, snap, sz);
-    }, { spacing: gap, align: "end" });
-    const field = Math.min(w, Math.max(200, n * (sz + gap)));
+    const maxPortraitTiles = Math.max(1, Math.floor((w + gap) / (50 + gap)));
+    const perRow = L.portrait && n > maxPortraitTiles ? Math.ceil(n / 2) : n;
+    const sz = Math.min(size, Math.floor((w - gap * (perRow - 1)) / perRow));
+    ui.column("letters", () => {
+      for (let start = 0; start < n; start += perRow) {
+        ui.row("letter-row-" + start, () => {
+          for (let i = start; i < Math.min(n, start + perRow); i++) letterButton(i, snap, sz);
+        }, { spacing: gap, align: "end" });
+      }
+    }, { spacing: gap, align: "center" });
+    const field = Math.min(w, Math.max(200, perRow * (sz + gap)));
     const t = ui.style(__l10nStyle("field")).textField(TYPE_ID, "", { width: field, maxChars: 32, placeholder: T("Type letters"), arrows: false });
     if (t) typedInField(t);
     if (ui.submitted(TYPE_ID)) command({ type: "submit" });
     ui.target(T("Tray letters: {letters}. Selected: {word}. Found {found} of {total} target words. Score {score}.", {
-      letters: snap.letters.map((l) => l.toUpperCase()).join(" "), word: word || T("none"),
+      letters: visibleLetters(snap).join(" "), word: word || T("none"),
       found: snap.foundTargets.length, total: snap.targets.length, score: snap.score.total,
     }), { x: 0, y: 0, width: 1, height: 1 }, { role: "label" });
   }, { spacing: 8, align: "center", width: w }));
 }
 function letterButton(i: number, snap: Snapshot, sz: number): void {
   const sel = snap.selected.includes(i);
-  const letter = snap.letters[i]!.toUpperCase();
+  const letter = Rules.isFaceDown(snap, i) ? "?" : snap.letters[i]!.toUpperCase();
   const lift = 14;
   const r = ui.id(LETTER_ID(i)).widget(letterLabel(i), {
     role: "toggle", checked: sel, size: { width: sz, height: sz + lift },
@@ -535,7 +655,7 @@ function letterButton(i: number, snap: Snapshot, sz: number): void {
   });
   if (r.activated) {
     toggleLetter(i);
-    // A click or tap hands the keys back to the letters field (keyboard and pad activation keep the biscuit).
+    // A mouse click returns typing to the letters field. Touch keeps its focus through rapid taps.
     if (pointerActivation()) focusTyping();
   }
 }
@@ -583,7 +703,9 @@ function resultsScreen(w: number, L: Layout): void {
   if (!r) return;
   const headline = r.outcome === "completed" ? T("Pantry stocked!") : r.outcome === "out-of-moves" ? T("Out of moves") : T("Round resigned");
   heading("h2", headline, w, "results-h");
-  if (r.outcome === "completed" && !hc() && L.lh > 620) {
+  const recipe = r.outcome === "completed" && !!app.meta?.descriptor.recipeWord;
+  if (recipe) recipeBook(w);
+  else if (r.outcome === "completed" && !hc() && L.lh > 620) {
     const aw = Math.min(320, w * 0.7);
     ui.row("art-row", () => {
       ui.widget("", { role: "image", size: { width: aw, height: aw * 0.75 }, draw: (rc) => draw.box(rc.x, rc.y, rc.width, rc.height, "results-art") });

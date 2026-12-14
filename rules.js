@@ -74,6 +74,7 @@ export function hashState(state) {
     elapsedMs: state.elapsedMs,
     rngRulesState: state.rngRulesState,
   };
+  if (state.hidden) core.hidden = state.hidden;
   return hashHex(stableStringify(core));
 }
 
@@ -99,6 +100,7 @@ function normalizeDescriptor(d) {
     mechanics,
     par,
     theme: d.theme || 'classic',
+    hidden: Array.isArray(d.hidden) ? d.hidden.slice() : null,
   };
 }
 
@@ -133,6 +135,7 @@ export function createState(descriptor) {
     rngRulesState: streams.rules.state(),
     history: [],
   };
+  if (d.hidden?.length) state.hidden = d.hidden;
   state._rng = streams.rules; // runtime only, never serialized
   return state;
 }
@@ -186,13 +189,17 @@ function recomputeScore(state) {
 // ---------------------------------------------------------------------------
 // Legal-action query API — the single source of truth for what is allowed.
 
+export function isFaceDown(state, index) {
+  return state.foundTargets.length === 0 && !!state.hidden?.includes(index);
+}
+
 export function listActions(state) {
   if (state.status !== 'active') return [];
   const actions = [];
   const selectedSet = new Set(state.selected);
   for (let i = 0; i < state.letters.length; i++) {
     if (selectedSet.has(i)) actions.push({ type: 'deselect', index: i });
-    else actions.push({ type: 'select', index: i });
+    else if (!isFaceDown(state, i)) actions.push({ type: 'select', index: i });
   }
   if (state.selected.length > 0) {
     actions.push({ type: 'clear' });
@@ -299,6 +306,7 @@ export function applyCommand(state, cmd) {
       const i = cmd.index;
       if (!Number.isInteger(i) || i < 0 || i >= state.letters.length) return fail('bad-index');
       if (state.selected.includes(i)) return fail('already-selected');
+      if (isFaceDown(state, i)) return fail('face-down');
       pushHistory(state);
       state.selected.push(i);
       events.push({ type: 'select', index: i, letter: state.letters[i], word: currentWord(state) });
@@ -329,9 +337,11 @@ export function applyCommand(state, cmd) {
       pushHistory(state);
       const rng = rngOf(state);
       const letters = state.letters.slice();
-      for (let i = letters.length - 1; i > 0; i--) {
+      const visible = letters.map((_, i) => i).filter((i) => !isFaceDown(state, i));
+      for (let i = visible.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1));
-        [letters[i], letters[j]] = [letters[j], letters[i]];
+        const a = visible[i], b = visible[j];
+        [letters[a], letters[b]] = [letters[b], letters[a]];
       }
       // Preserve selection by letter identity is impossible post-shuffle; clear it.
       state.selected = [];
@@ -394,7 +404,9 @@ export function applyCommand(state, cmd) {
 
     case 'hint': {
       if ((state.mechanics.hints || 0) <= state.hintsUsed) return fail('no-hints');
-      const unfound = state.targets.filter((w) => !state.foundTargets.includes(w));
+      const unfound = state.hidden && state.foundTargets.length === 0
+        ? [state.targets[0]]
+        : state.targets.filter((w) => !state.foundTargets.includes(w));
       if (unfound.length === 0) return fail('no-hints');
       pushHistory(state);
       const rng = rngOf(state);

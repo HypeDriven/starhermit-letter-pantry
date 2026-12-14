@@ -57,3 +57,12 @@ test('the browser build\'s account settings: only the game\'s own options carry 
   for (const k of Object.keys(DEFAULT_SETTINGS)) assert.ok(BROWSER_KEYS.includes(k), k);
   assert.ok(BROWSER_KEYS.includes('ui.language'));
 });
+
+test('fixed challenge records migrate from older saves and merge by tray', () => {
+  assert.deepEqual(readForeign(OLD_CLOUD).boards.challenges, {});
+  const a = { boards: { challenges: { 'challenge-ration': 900, 'challenge-rush': 0, 'challenge-invalid': '600' } } };
+  const b = { boards: { challenges: { 'challenge-ration': 950, 'challenge-larder': 1200 } } };
+  const expected = { 'challenge-ration': 950, 'challenge-rush': 0, 'challenge-larder': 1200 };
+  assert.deepEqual(merge(a, b).boards.challenges, expected);
+  assert.deepEqual(merge(b, a).boards.challenges, expected);
+});

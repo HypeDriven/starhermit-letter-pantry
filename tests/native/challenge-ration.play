@@ -4,7 +4,7 @@ frames 20
 click =Play
 until 60 Choose a mode
 frames 10
-click =Start #4
+click =Challenge
 until 60 Challenges
 frames 10
 click PANTRY —

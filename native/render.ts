@@ -247,6 +247,39 @@ function buildEnvironment(): void {
       .position.set(-7.5 + i * 3 + (rng() - 0.5), 6.62 + h / 2, -3.8);
   }
 
+  // The early rooms share a tray, but their worktops and shelves hold
+  // different equipment. Use simple silhouettes which read at any tier.
+  if (theme.id === "classic") {
+    const loaf = mat({ color: 0xba7741, roughness: 0.87 });
+    for (const x of [-6.7, -5.4, -4.1]) {
+      const bread = add(new Mesh(new CylinderGeometry(0.63, 0.69, 1.1, 12), loaf), true);
+      bread.rotation.z = PI / 2;
+      bread.position.set(x, 0.19, -3.01);
+    }
+  } else if (theme.id === "orchard") {
+    const ceramic = mat({ color: 0x9db297, roughness: 0.38 });
+    for (const x of [-5.5, -4.15, 4.15, 5.5]) {
+      add(new Mesh(new CylinderGeometry(0.67, 0.67, 0.10, 20), ceramic), true).position.set(x, -0.25, -2.95);
+      add(new Mesh(new CylinderGeometry(0.43, 0.31, 0.56, 20), ceramic), true).position.set(x, 0.07, -2.95);
+      add(new Mesh(new CylinderGeometry(0.36, 0.36, 0.02, 20), mat({ color: 0x5d3720 }))).position.set(x, 0.35, -2.95);
+    }
+  } else if (theme.id === "midnight") {
+    const brass = mat({ color: 0xa88c52, metalness: 0.27 });
+    const amber = new MeshBasicMaterial({ color: 0xffc274 });
+    for (const x of [-5.4, 5.4]) {
+      add(new Mesh(new CylinderGeometry(0.45, 0.55, 0.13, 12), brass), true).position.set(x, -0.22, -2.91);
+      add(new Mesh(new CylinderGeometry(0.33, 0.43, 0.94, 8), amber), false).position.set(x, 0.29, -2.91);
+      add(new Mesh(new CylinderGeometry(0.18, 0.42, 0.37, 8), brass), true).position.set(x, 0.93, -2.91);
+    }
+  } else if (theme.id === "tasting") {
+    const glass = mat({ color: 0x766388, roughness: 0.28 });
+    for (const [i, x] of [-6, -4.9, 4.9, 6].entries()) {
+      const height = i % 2 === 0 ? 0.92 : 0.65;
+      add(new Mesh(new CylinderGeometry(0.24, 0.29, height, 10), glass), true).position.set(x, height / 2 - 0.3, -2.86);
+      add(new Mesh(new CylinderGeometry(0.14, 0.19, 0.17, 10), glass), true).position.set(x, height - 0.23, -2.86);
+    }
+  }
+
   // Tray: base + four rims.
   add(new Mesh(new BoxGeometry(11, 0.3, 4.4), wood(theme.tray, [2, 1], 0, 0.55)), true).position.y = -0.15;
   const rimMat = wood(shade(theme.tray, -0.12), [2, 0.2], 0, 0.55);
@@ -307,10 +340,10 @@ function letterTextures(letter: string, detailed: boolean): { map: Texture; bump
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   if (detailed) {
     ctx.fillStyle = rgba(shade(theme.biscuit, 0.45), 0.8);
-    ctx.fillText(letter.toUpperCase(), S / 2 - 3, S / 2 + 8);
+    ctx.fillText(letter === "?" ? "" : letter.toUpperCase(), S / 2 - 3, S / 2 + 8);
   }
   ctx.fillStyle = theme.letter;
-  ctx.fillText(letter.toUpperCase(), S / 2, S / 2 + 11);
+  ctx.fillText(letter === "?" ? "" : letter.toUpperCase(), S / 2, S / 2 + 11);
   const map = new CanvasTexture(c);
   map.colorSpace = SRGBColorSpace;
   map.offset.set(0.5, 0.5); // extrude cap UVs span -0.5..0.5
@@ -325,7 +358,7 @@ function letterTextures(letter: string, detailed: boolean): { map: Texture; bump
     for (const [x, y] of [[0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]] as const) { bx.beginPath(); bx.arc(x * S, y * S, 6, 0, PI * 2); bx.fill(); }
     bx.font = __l10nCanvasFont(ctx.font); bx.textAlign = "center"; bx.textBaseline = "middle";
     bx.fillStyle = "#4a4a4a";
-    bx.fillText(letter.toUpperCase(), S / 2, S / 2 + 11);
+    bx.fillText(letter === "?" ? "" : letter.toUpperCase(), S / 2, S / 2 + 11);
     bump = new CanvasTexture(b);
     bump.offset.set(0.5, 0.5);
   }
