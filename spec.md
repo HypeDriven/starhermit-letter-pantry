@@ -15,7 +15,7 @@ hiding in that tray has been served.
 | Genre | Single-player anagram / word-finding puzzle |
 | Players | 1, with an asynchronous high-score board |
 | Session | 90 s (Journey stage 1) to ~5 min (hard Daily); a full Journey run spans multiple sessions |
-| Platforms | The StarHermit engine 1.62.0 (host API 1.62, `engine.minor=62`): natively in the StarHermit client and in desktop and mobile browsers through the engine's web runtime, portrait and landscape |
+| Platforms | The StarHermit engine 1.71.0 (host API 1.70, `engine.minor=70`): natively in the StarHermit client and in desktop and mobile browsers through the engine's web runtime, portrait and landscape |
 | Rendering | `starhermit:scene` for the pantry and biscuits, **plus** a complete `starhermit:ui` layer (focus, keyboard, gamepad, touch, screen readers). The scene is decoration; the UI is the game. |
 | Entry point | `native/main.ts` (`engine.entry`); browsers open the loader `index.html` that `npm run package` writes (`launch=index.html`) |
 
@@ -475,8 +475,8 @@ The product requires en-US, en-GB, es-419, es-ES, de-DE, fr-FR, fr-CA, pt-BR and
 ## 12. StarHermit integration
 
 Manifest (`starhermit.txt`): `name`, `owner`, `server=score-script.js`, `cover=cover.jpg`,
-`launch=index.html`, `engine.api=1`, `engine.entry=native/main.ts`, `engine.version=1.62.0`,
-`engine.minor=62`, `engine.capabilities=platform,storage,clipboard`, one `control.<action>` and one
+`launch=index.html`, `engine.api=1`, `engine.entry=native/main.ts`, `engine.version=1.71.0`,
+`engine.minor=70`, `engine.capabilities=platform,storage,clipboard`, one `control.<action>` and one
 `engine.gamepad.<action>` per action (next, prev, submit, unpick, clear, pause, undo, hint, camera).
 
 | Feature | How |
@@ -602,9 +602,9 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 <!-- regional-localization:end -->
 
-## Engine 1.62.0
+## Engine 1.71.0
 
-Browser play uses the StarHermit 1.62.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the StarHermit 1.71.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 The help screen replays through retained native UI while its contents, options, layout and key bindings are unchanged.
 
@@ -614,4 +614,4 @@ Higher graphics tiers use native per-object motion blur for moving pieces and ef
 
 On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software.
 
-StarHermit 1.62.0 uses GPU timestamps when WebGPU exposes them. Auto keeps its render scale through frame delays that lowering the resolution cannot fix. The engine also makes the mobile startup benchmark more consistent and defers shader variants until a frame uses them.
+StarHermit 1.71.0 uses GPU timestamps when WebGPU exposes them. Auto keeps its render scale through frame delays that lowering the resolution cannot fix. The engine also makes the mobile startup benchmark more consistent and defers shader variants until a frame uses them.
