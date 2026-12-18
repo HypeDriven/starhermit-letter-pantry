@@ -12,7 +12,7 @@
     "metadataSource": "starhermit.txt",
     "createdAt": "2026-09-01T07:01:02.723067+00:00",
     "coverArtSource": "manifest",
-    "coverArtUpdatedAt": "2026-12-17T15:03:22.482127+00:00",
+    "coverArtUpdatedAt": "2026-12-18T17:22:13.09771+00:00",
     "submittedByUserId": "2712e04e-461b-4d23-81ae-e40b429128a8",
     "submittedByUsername": "starhermit",
     "hosting": {
@@ -22,9 +22,9 @@
       "pinnedCommitSha": null,
       "deployedCommitSha": null,
       "deployError": null,
-      "deployedAt": "2026-12-17T15:03:22.466321+00:00",
+      "deployedAt": "2026-12-18T17:22:13.077264+00:00",
       "externalLaunchUrl": null,
-      "engineVersion": "1.71.0",
+      "engineVersion": "1.72.0",
       "deployWarning": null
     },
     "description": "Rearrange a tray of letter biscuits to discover every hidden word in a cozy word puzzle.",
@@ -36,10 +36,10 @@
     "links": [],
     "isDisabled": false
   },
-  "publishedAt": "2026-12-17T15:03:22.698Z",
-  "sourceCommit": "174239c6f3883000610f4441d8b0db558b3dea99",
-  "bytesReceived": 3440978,
-  "archiveSha256": "577c7b183632e34518f1453c5287bb635ae05b6c82bca45bffcd68fbfc48f8dc",
+  "publishedAt": "2026-12-18T17:22:13.215Z",
+  "sourceCommit": "7360b0d2b7697a7c2cb745da6ed8f199892db2e3",
+  "bytesReceived": 3440270,
+  "archiveSha256": "13b50aa06ebcc64034ccc812a9f7a45f2ed302b045d1b135c4974d469fe8be6a",
   "indexSha256": "a4b664c4755b0800c14ce8248b383159e08cd41597fd9efa5628969d5f62fa3b",
   "result": {
     "staged": false,
@@ -48,10 +48,10 @@
     "clientPublished": true,
     "serverImageLoaded": false,
     "imageDigest": null,
-    "bytesReceived": 3440978,
+    "bytesReceived": 3440270,
     "mode": "replace",
     "filesRemoved": 0,
-    "engineVersion": "1.71.0",
+    "engineVersion": "1.72.0",
     "deployWarning": null
   },
   "liveVerification": {
